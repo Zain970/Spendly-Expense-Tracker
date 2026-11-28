@@ -116,3 +116,36 @@ def seed_db():
         conn.commit()
     finally:
         conn.close()
+
+
+def get_user_by_email(email):
+    """Return the user row for an email, or None.
+
+    No normalisation happens here — callers pass an already lowercased, stripped
+    email, so the lookup matches exactly what create_user() stores.
+    """
+    conn = get_db()
+    try:
+        return conn.execute(
+            "SELECT * FROM users WHERE email = ?", (email,)
+        ).fetchone()
+    finally:
+        conn.close()
+
+
+def create_user(name, email, password):
+    """Insert a user with a scrypt-hashed password and return the new id.
+
+    created_at comes from the column default. sqlite3.IntegrityError from the
+    UNIQUE email constraint is left to propagate so callers can report it.
+    """
+    conn = get_db()
+    try:
+        cursor = conn.execute(
+            "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+            (name, email, generate_password_hash(password)),
+        )
+        conn.commit()
+        return cursor.lastrowid
+    finally:
+        conn.close()
