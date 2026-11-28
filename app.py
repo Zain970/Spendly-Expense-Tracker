@@ -1,15 +1,39 @@
+import os
 import sqlite3
+from functools import wraps
 
-from flask import Flask, redirect, render_template, request, url_for
+from flask import Flask, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash
 
 from database.db import create_user, get_db, get_user_by_email, init_db, seed_db
 
 app = Flask(__name__)
 
+# Signs the session cookie. The fallback exists so `python app.py` works out of the
+# box — it is dev-only: set SPENDLY_SECRET_KEY in the environment for anything real,
+# or every deployment shares a publicly known key.
+app.secret_key = os.environ.get("SPENDLY_SECRET_KEY", "dev-only-change-me")
+
 # Make sure the schema and demo data exist before any request is served.
 with app.app_context():
     init_db()
     seed_db()
+
+
+def login_required(view):
+    """Send anonymous visitors to the login page instead of running the view.
+
+    @wraps is not cosmetic here: Flask derives the endpoint name from the view's
+    __name__, so without it every decorated route would register as "wrapped" and
+    collide.
+    """
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if session.get("user_id") is None:
+            return redirect(url_for("login"))
+        return view(*args, **kwargs)
+
+    return wrapped
 
 
 # ------------------------------------------------------------------ #
@@ -24,6 +48,8 @@ def landing():
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "GET":
+        if session.get("user_id"):
+            return redirect(url_for("profile"))
         return render_template("register.html")
 
     # Normalise what we store and compare on; the password is used exactly as
@@ -58,9 +84,35 @@ def register():
     return redirect(url_for("login", registered=1))
 
 
-@app.route("/login")
+@app.route("/login", methods=["GET", "POST"])
 def login():
-    return render_template("login.html", registered=request.args.get("registered"))
+    if request.method == "GET":
+        if session.get("user_id"):
+            return redirect(url_for("profile"))
+        return render_template(
+            "login.html", registered=request.args.get("registered")
+        )
+
+    # Normalise the email the same way register() stores it; the password is used
+    # exactly as typed.
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+
+    user = get_user_by_email(email) if email and password else None
+
+    # One message for every failure — a blank field, an unknown email and a wrong
+    # password are indistinguishable, so the response never reveals which emails
+    # have accounts.
+    if user is None or not check_password_hash(user["password_hash"], password):
+        return render_template(
+            "login.html", error="Invalid email or password.", email=email
+        ), 401
+
+    # Start from an empty session so nothing from a previous visitor survives.
+    session.clear()
+    session["user_id"] = user["id"]
+    session["user_name"] = user["name"]
+    return redirect(url_for("profile"))
 
 
 @app.route("/terms")
@@ -78,11 +130,17 @@ def privacy():
 # ------------------------------------------------------------------ #
 
 @app.route("/logout")
+@login_required
 def logout():
-    return "Logout — coming in Step 3"
+    # A GET link is enough here because Spendly has no CSRF protection yet and both
+    # the navbar entry and this stub are plain links. In production this would be a
+    # POST so a third-party page cannot sign the user out with an <img> tag.
+    session.clear()
+    return redirect(url_for("landing"))
 
 
 @app.route("/profile")
+@login_required
 def profile():
     return "Profile page — coming in Step 4"
 
