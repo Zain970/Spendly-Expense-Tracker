@@ -1,6 +1,8 @@
-from flask import Flask, render_template
+import sqlite3
 
-from database.db import get_db, init_db, seed_db
+from flask import Flask, redirect, render_template, request, url_for
+
+from database.db import create_user, get_db, get_user_by_email, init_db, seed_db
 
 app = Flask(__name__)
 
@@ -19,14 +21,46 @@ def landing():
     return render_template("landing.html")
 
 
-@app.route("/register")
+@app.route("/register", methods=["GET", "POST"])
 def register():
-    return render_template("register.html")
+    if request.method == "GET":
+        return render_template("register.html")
+
+    # Normalise what we store and compare on; the password is used exactly as
+    # typed — stripping it would silently change the user's credentials.
+    name = request.form.get("name", "").strip()
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+
+    error = None
+    if not name or not email or not password:
+        error = "All fields are required."
+    elif email.count("@") != 1 or not all(email.split("@")):
+        error = "Enter a valid email address."
+    elif len(password) < 8:
+        error = "Password must be at least 8 characters."
+    elif get_user_by_email(email) is not None:
+        error = "An account with that email already exists."
+
+    if error is None:
+        try:
+            create_user(name, email, password)
+        except sqlite3.IntegrityError:
+            # The UNIQUE constraint is the real guard — the check above can lose
+            # a race between two simultaneous sign-ups with the same email.
+            error = "An account with that email already exists."
+
+    if error is not None:
+        return render_template(
+            "register.html", error=error, name=name, email=email
+        ), 400
+
+    return redirect(url_for("login", registered=1))
 
 
 @app.route("/login")
 def login():
-    return render_template("login.html")
+    return render_template("login.html", registered=request.args.get("registered"))
 
 
 @app.route("/terms")
