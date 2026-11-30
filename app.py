@@ -42,6 +42,12 @@ def login_required(view):
 
 @app.route("/")
 def landing():
+    # The landing page is a sign-up pitch, so it has nothing to offer someone who
+    # is already signed in — send them straight to their profile, matching the
+    # same guard on /login and /register. Note this also makes the navbar brand
+    # link resolve to /profile while signed in.
+    if session.get("user_id"):
+        return redirect(url_for("profile"))
     return render_template("landing.html")
 
 
@@ -125,6 +131,62 @@ def privacy():
     return render_template("privacy.html")
 
 
+# Hardcoded profile data — Step 4 designs the page, Step 5 replaces each of these
+# with a query in database/db.py. The values mirror seed_db() exactly, so the page
+# must render identically once the real queries land.
+PROFILE_USER = {
+    "name": "Demo User",
+    "email": "demo@spendly.com",
+    "initials": "DU",
+    "member_since": "November 2026",
+}
+
+PROFILE_SUMMARY = {
+    "total_spent": 5180.24,
+    "txn_count": 8,
+    "top_category": "Shopping",
+}
+
+# Newest first — the same eight expenses seed_db() inserts.
+PROFILE_TXNS = [
+    {"date": "21 Nov 2026", "description": "Dinner with friends", "category": "Food", "amount": 275.75},
+    {"date": "18 Nov 2026", "description": "Birthday gift", "category": "Other", "amount": 150.00},
+    {"date": "15 Nov 2026", "description": "Running shoes", "category": "Shopping", "amount": 2499.99},
+    {"date": "12 Nov 2026", "description": "Movie tickets", "category": "Entertainment", "amount": 199.00},
+    {"date": "09 Nov 2026", "description": "Pharmacy — vitamins", "category": "Health", "amount": 300.00},
+    {"date": "06 Nov 2026", "description": "Electricity bill", "category": "Bills", "amount": 1250.00},
+    {"date": "04 Nov 2026", "description": "Metro card top-up", "category": "Transport", "amount": 85.00},
+    {"date": "02 Nov 2026", "description": "Weekly grocery run", "category": "Food", "amount": 420.50},
+]
+
+# Per-category totals, descending. bar_class names a fixed width in profile.css
+# because the project forbids inline styles; Step 5 revisits it when the shares
+# become dynamic.
+PROFILE_BREAKDOWN = [
+    {"category": "Shopping", "total": 2499.99, "bar_class": "bar-100"},
+    {"category": "Bills", "total": 1250.00, "bar_class": "bar-50"},
+    {"category": "Food", "total": 696.25, "bar_class": "bar-28"},
+    {"category": "Health", "total": 300.00, "bar_class": "bar-12"},
+    {"category": "Entertainment", "total": 199.00, "bar_class": "bar-08"},
+    {"category": "Other", "total": 150.00, "bar_class": "bar-06"},
+    {"category": "Transport", "total": 85.00, "bar_class": "bar-04"},
+]
+
+
+@app.route("/profile")
+@login_required
+def profile():
+    # @login_required is the session guard — an anonymous visitor is redirected to
+    # /login before this body runs, so there is no second check here.
+    return render_template(
+        "profile.html",
+        user=PROFILE_USER,
+        summary=PROFILE_SUMMARY,
+        txns=PROFILE_TXNS,
+        breakdown=PROFILE_BREAKDOWN,
+    )
+
+
 # ------------------------------------------------------------------ #
 # Placeholder routes — students will implement these                  #
 # ------------------------------------------------------------------ #
@@ -137,12 +199,6 @@ def logout():
     # POST so a third-party page cannot sign the user out with an <img> tag.
     session.clear()
     return redirect(url_for("landing"))
-
-
-@app.route("/profile")
-@login_required
-def profile():
-    return "Profile page — coming in Step 4"
 
 
 @app.route("/expenses/add")

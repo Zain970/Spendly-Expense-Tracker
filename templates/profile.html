@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}Profile — Spendly{% endblock %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/profile.css') }}">
+{% endblock %}
+
+{% block content %}
+
+<section class="profile-section">
+    <div class="profile-inner">
+
+        {# ---- Account header ---- #}
+        <header class="profile-head">
+            <span class="profile-avatar">{{ user.initials }}</span>
+            <div class="profile-identity">
+                <h1 class="profile-name">{{ user.name }}</h1>
+                <p class="profile-email">{{ user.email }}</p>
+                <p class="profile-since">Member since {{ user.member_since }}</p>
+            </div>
+        </header>
+
+        {# ---- Summary tiles ---- #}
+        <div class="profile-stats">
+            <div class="stat-tile">
+                <span class="stat-label">Total spent</span>
+                <span class="stat-value">₹{{ "{:,.2f}".format(summary.total_spent) }}</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-label">Transactions</span>
+                <span class="stat-value">{{ summary.txn_count }}</span>
+            </div>
+            <div class="stat-tile">
+                <span class="stat-label">Top category</span>
+                <span class="stat-value">{{ summary.top_category }}</span>
+            </div>
+        </div>
+
+        {# ---- Recent transactions ---- #}
+        <section class="profile-card">
+            <h2 class="profile-card-title">Recent transactions</h2>
+
+            {% if txns %}
+            {# The wrapper scrolls instead of the table shrinking, so the amount
+               column stays readable on a phone. #}
+            <div class="txn-scroll">
+                <table class="txn-table">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Description</th>
+                            <th>Category</th>
+                            <th class="txn-num">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for txn in txns %}
+                        <tr>
+                            <td class="txn-date">{{ txn.date }}</td>
+                            <td class="txn-desc">{{ txn.description }}</td>
+                            <td><span class="txn-badge">{{ txn.category }}</span></td>
+                            <td class="txn-num">₹{{ "{:,.2f}".format(txn.amount) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            {# Unreachable with the Step 4 placeholder data, but Step 5 hits this
+               the moment a newly registered user opens their profile. #}
+            <p class="txn-empty">No expenses yet. Add your first one to see it here.</p>
+            {% endif %}
+        </section>
+
+        {# ---- Category breakdown ---- #}
+        <section class="profile-card">
+            <h2 class="profile-card-title">Spending by category</h2>
+
+            {% if breakdown %}
+            <div class="bd-rows">
+                {% for row in breakdown %}
+                <div class="bd-row">
+                    <span class="bd-cat">{{ row.category }}</span>
+                    <span class="bd-track">
+                        <span class="bd-bar {{ row.bar_class }}"></span>
+                    </span>
+                    <span class="bd-amt">₹{{ "{:,.2f}".format(row.total) }}</span>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="txn-empty">Nothing to break down yet.</p>
+            {% endif %}
+        </section>
+
+    </div>
+</section>
+
+{% endblock %}
